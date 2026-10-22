@@ -1,0 +1,21 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+process.env.NODE_ENV = 'test';
+process.env.MONGOMS_DOWNLOAD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.cache', 'mongodb-binaries');
+process.env.MONGOMS_VERSION = '7.0.14';
+process.env.PORT = '5000';
+process.env.CLIENT_URL = 'http://localhost:5173';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/civicpulse-jest-placeholder';
+process.env.JWT_ACCESS_SECRET = 'jest-access-secret-which-is-at-least-32-characters';
+process.env.JWT_REFRESH_SECRET = 'jest-refresh-secret-which-is-at-least-32-characters';
+process.env.JWT_ACCESS_EXPIRES_IN = '15m';
+process.env.JWT_REFRESH_EXPIRES_IN = '7d';
+process.env.RAZORPAY_KEY_ID = 'rzp_test_key';
+process.env.RAZORPAY_KEY_SECRET = 'jest-razorpay-secret';
+process.env.RAZORPAY_WEBHOOK_SECRET = 'jest-webhook-secret';
+process.env.PRIORITY_FEE_AMOUNT = '10000';
+process.env.PRIORITY_SLA_REDUCTION_PERCENT = '50';
+process.env.RATE_LIMIT_MAX = '1000';
+process.env.SMTP_USER = '';
+process.env.SMTP_PASS = '';
