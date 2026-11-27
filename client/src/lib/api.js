@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+const API_BASE = 'https://civicpluse-your-city-in-the-loop-backend.onrender.com/api/v1';
 export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || API_BASE.replace(/\/api\/v1\/?$/, '');
 const TOKEN_KEY = 'civicpulse.accessToken';
 let refreshPromise;
