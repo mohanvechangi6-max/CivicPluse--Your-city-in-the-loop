@@ -1,6 +1,6 @@
 # CivicPulse client
 
-React and Vite workspace for citizen reporting, officer response, and city administration.
+React and Vite workspace for citizen reporting, officer response, and city administrations.
 
 ## Run locally
 
