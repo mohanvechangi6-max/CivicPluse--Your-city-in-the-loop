@@ -39,6 +39,17 @@ export const emitConversationEvent = async (conversationId, event, payload, { ex
   target.emit(event, payload);
 };
 
+export const emitPublicAnalyticsUpdated = () => {
+  if (!io) return;
+  io.emit('analytics:updated');
+  io.of('/public').emit('analytics:updated');
+};
+
+export const emitUserEvent = (userId, event, payload) => {
+  if (!io || !userId) return;
+  io.to(userRoom(userId.toString())).emit(event, payload);
+};
+
 const respond = (socket, acknowledgement, error, data) => {
   const result = error ? { success: false, error: error.message } : { success: true, data };
   if (typeof acknowledgement === 'function') acknowledgement(result);
@@ -57,6 +68,14 @@ export const initSocket = (httpServer) => {
       credentials: true,
     },
     pingTimeout: 60000,
+  });
+
+  const publicNamespace = io.of('/public');
+  publicNamespace.use((socket, next) => {
+    if (socket.handshake.auth?.scope !== 'public') {
+      return next(new Error('Read-only public connection required.'));
+    }
+    return next();
   });
 
   io.use(async (socket, next) => {

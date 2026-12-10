@@ -43,6 +43,8 @@ import {
 } from '../constants/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { dispatchNotification } from './notification.service.js';
+import { invalidateAnalyticsCache } from './analytics.service.js';
+import { emitPublicAnalyticsUpdated } from '../sockets/index.js';
 import logger from '../config/logger.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -208,6 +210,8 @@ const fireEscalationLevel = async (issue, rule, level, reason, triggeredBy, acto
     changedBy: actorId || issue.reporterId,
     remarks: reason,
   });
+  invalidateAnalyticsCache();
+  emitPublicAnalyticsUpdated();
 
   // ── AuditLog entry ────────────────────────────────────────────────────────
   await auditLog(

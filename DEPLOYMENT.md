@@ -1,5 +1,13 @@
 # Deployment and release guide
 
+## Local development without Docker
+
+1. Start the local MongoDB service. The server defaults to `mongodb://127.0.0.1:27017/civic_issue_tracker`.
+2. Copy `server\.env.example` to `server\.env` and set distinct random access and refresh JWT secrets of at least 32 characters.
+3. From the repository root, run `npm install` and then `npm run dev`.
+4. Open the client at `http://localhost:5173`, the API health endpoint at `http://localhost:5000/api/v1/health`, and the API reference at `http://localhost:5000/api/docs`.
+5. To load local demo data into an empty database only, run `npm --prefix server run seed`.
+
 ## Local Docker stack
 
 1. Copy `.env.docker.example` to `.env` at the repository root. Use two different random values of at least 32 characters for the JWT secrets.
@@ -20,7 +28,9 @@ If the service uses a separate API hostname, configure the Razorpay webhook URL 
 
 ## Client on Vercel
 
-Import the repository and set the project root to `client`. Use `npm run build` and `dist` as the output directory. Set `VITE_API_URL=https://<api-host>/api/v1` for production and configure the same variable in preview environments if needed. Add each allowed preview origin to the API's `CORS_ORIGINS` list. Redeploy the client whenever `VITE_API_URL` changes because Vite embeds it at build time.
+Import the repository and set the project root to `client`. Use `npm run build` and `dist` as the output directory. Set `VITE_API_URL=https://<api-host>/api/v1` for production and configure the same variable in preview environments if needed. `VITE_SOCKET_URL` is optional; when omitted, the client derives the Socket.IO origin from `VITE_API_URL`. Ensure the API allows the deployed client origin for Socket.IO as well as HTTP. Add each allowed preview origin to the API's `CORS_ORIGINS` list. Redeploy the client whenever either Vite variable changes because Vite embeds them at build time.
+
+Local development runs only while the local services and computer are available. For continuous access, deploy the API, client, and database using the hosting steps above; Socket.IO live updates use the deployed API service.
 
 ## MongoDB Atlas
 

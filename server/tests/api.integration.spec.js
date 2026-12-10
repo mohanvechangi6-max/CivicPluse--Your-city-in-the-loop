@@ -57,6 +57,7 @@ beforeAll(async () => {
   env.RAZORPAY_KEY_SECRET = 'jest-razorpay-secret';
   env.RAZORPAY_WEBHOOK_SECRET = 'jest-webhook-secret';
   await jest.unstable_mockModule('../src/services/email.service.js', () => ({
+    sendEmail: jest.fn().mockResolvedValue({ messageId: 'test-email' }),
     default: {
       sendVerificationEmail: jest.fn().mockResolvedValue({ messageId: 'test-email' }),
       sendPasswordResetEmail: jest.fn().mockResolvedValue({ messageId: 'test-email' }),
@@ -119,6 +120,41 @@ describe('authentication endpoints', () => {
 });
 
 describe('issue and SLA flow', () => {
+  test('exposes privacy-safe recent status activity on the public analytics endpoint', async () => {
+    const user = await createCitizen();
+    const category = await Category.create({ name: 'Streetlight', code: 'LIGHT', departmentId: department._id, slaHours: 24 });
+    const { generateAccessToken } = await import('../src/utils/token.util.js');
+    const issue = await createIssueFor(user, generateAccessToken(user), category);
+
+    const response = await request(app).get('/api/v1/analytics/activity');
+    expect(response.status).toBe(200);
+    expect(response.body.data[0]).toMatchObject({
+      issueRef: issue._id.slice(-6).toUpperCase(),
+      category: 'Streetlight',
+      wardName: 'Central Ward',
+      toStatus: 'Reported',
+    });
+    expect(response.body.data[0]).not.toHaveProperty('title');
+    expect(response.body.data[0]).not.toHaveProperty('remarks');
+    expect(response.body.data[0]).not.toHaveProperty('reporter');
+  });
+
+  test('refreshes cached public leaderboard metrics when a new issue is reported', async () => {
+    const initial = await request(app).get('/api/v1/analytics/leaderboard');
+    expect(initial.status).toBe(200);
+    expect(initial.body.data).toHaveLength(0);
+
+    const user = await createCitizen();
+    const category = await Category.create({ name: 'Streetlight', code: 'LIGHT', departmentId: department._id, slaHours: 24 });
+    const { generateAccessToken } = await import('../src/utils/token.util.js');
+    await createIssueFor(user, generateAccessToken(user), category);
+
+    const refreshed = await request(app).get('/api/v1/analytics/leaderboard');
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.data).toHaveLength(1);
+    expect(refreshed.body.data[0].issueCount).toBe(1);
+  });
+
   test('creates an issue, returns its SLA, and denies another citizen access', async () => {
     const user = await createCitizen();
     const category = await Category.create({ name: 'Streetlight', code: 'LIGHT', departmentId: department._id, slaHours: 24 });
@@ -222,7 +258,7 @@ describe('payment verification and webhook', () => {
       .set('Content-Type', 'application/json')
       .set('x-razorpay-signature', signature)
       .set('x-razorpay-event-id', 'evt_test_once')
-      .send(raw);
+      .send(raw.toString('utf8'));
 
     const first = await delivery();
     expect(first.status).toBe(200);

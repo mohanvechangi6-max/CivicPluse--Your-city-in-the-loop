@@ -6,6 +6,8 @@ import { StatusHistory } from '../models/StatusHistory.js';
 import { User } from '../models/User.js';
 import { ISSUE_STATUS, ISSUE_PRIORITY, HTTP_STATUS, ROLES, ESCALATION_STATUS } from '../constants/index.js';
 import { ApiError } from '../utils/ApiError.js';
+import { invalidateAnalyticsCache } from './analytics.service.js';
+import { emitPublicAnalyticsUpdated } from '../sockets/index.js';
 import logger from '../config/logger.js';
 
 /**
@@ -188,6 +190,11 @@ export const checkAndEscalateBreachedIssues = async () => {
     } catch (err) {
       logger.error(`Failed to escalate breached issue ${issue._id}: ${err.message}`);
     }
+  }
+
+  if (escalatedCount > 0) {
+    invalidateAnalyticsCache();
+    emitPublicAnalyticsUpdated();
   }
 
   return {

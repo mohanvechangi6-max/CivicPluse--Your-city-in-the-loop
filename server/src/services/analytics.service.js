@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Issue } from '../models/Issue.js';
+import { StatusHistory } from '../models/StatusHistory.js';
 import { Ward } from '../models/Ward.js';
 import { WardPerformance } from '../models/WardPerformance.js';
 import { ISSUE_STATUS } from '../constants/index.js';
@@ -8,6 +9,8 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 500;
 const cache = new Map();
 const TERMINAL = [ISSUE_STATUS.RESOLVED, ISSUE_STATUS.REJECTED, ISSUE_STATUS.MERGED];
+
+export const invalidateAnalyticsCache = () => cache.clear();
 
 const cached = async (key, load) => {
   const entry = cache.get(key);
@@ -102,6 +105,33 @@ export const getLeaderboard = async ({ limit = 20 } = {}) => {
   });
 };
 
+export const getLiveActivity = async ({ limit = 12 } = {}) => {
+  const boundedLimit = Math.min(20, Math.max(1, Number.parseInt(limit, 10) || 12));
+  const entries = await StatusHistory.find()
+    .sort({ createdAt: -1 })
+    .limit(boundedLimit)
+    .populate({
+      path: 'issueId',
+      select: 'categoryId wardId',
+      populate: [
+        { path: 'categoryId', select: 'name' },
+        { path: 'wardId', select: 'name wardNumber' },
+      ],
+    })
+    .lean();
+
+  return entries.filter((entry) => entry.issueId).map((entry) => ({
+    id: entry._id.toString(),
+    issueRef: entry.issueId._id.toString().slice(-6).toUpperCase(),
+    category: entry.issueId.categoryId?.name || 'Civic issue',
+    wardName: entry.issueId.wardId?.name || null,
+    wardNumber: entry.issueId.wardId?.wardNumber || null,
+    fromStatus: entry.fromStatus,
+    toStatus: entry.toStatus,
+    occurredAt: entry.createdAt,
+  }));
+};
+
 export const snapshotMonthlyWardStats = async (at = new Date()) => {
   const month = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
   const nextMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
@@ -130,7 +160,7 @@ export const snapshotMonthlyWardStats = async (at = new Date()) => {
       upsert: true,
     } })), { ordered: false });
   }
-  cache.clear();
+  invalidateAnalyticsCache();
   return { month, wardCount: stats.length };
 };
 
@@ -151,4 +181,4 @@ export const getWardPerformanceHistory = async (wardId, { from, to } = {}) => {
   return cached(`ward-history:${wardId}:${from || ''}:${to || ''}`, () => WardPerformance.find(filter).sort({ month: 1 }).select('-_id wardId month issueCount resolvedCount resolutionRate slaCompliance speedScore citizenRating score').lean());
 };
 
-export default { getHeatmap, getLeaderboard, snapshotMonthlyWardStats, getWardPerformanceHistory };
+export default { getHeatmap, getLeaderboard, getLiveActivity, snapshotMonthlyWardStats, getWardPerformanceHistory, invalidateAnalyticsCache };

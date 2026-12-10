@@ -19,6 +19,8 @@ import { ISSUE_STATUS, HTTP_STATUS, ROLES, NOTIFICATION_TYPE } from '../constant
 import { ApiError } from '../utils/ApiError.js';
 import { uploadBufferToCloudinary } from '../config/cloudinary.js';
 import { dispatchNotification } from './notification.service.js';
+import { invalidateAnalyticsCache } from './analytics.service.js';
+import { emitPublicAnalyticsUpdated } from '../sockets/index.js';
 import logger from '../config/logger.js';
 
 // ─── Valid transition map ────────────────────────────────────────────────────
@@ -211,6 +213,8 @@ export const patchIssueStatus = async (issueId, body, files = [], officer) => {
     remarks,
     evidencePhotos,
   });
+  invalidateAnalyticsCache();
+  emitPublicAnalyticsUpdated();
 
   if (officer.role === ROLES.ADMIN) {
     await AuditLog.create({ userId: officer._id, action: 'ADMIN_ISSUE_STATUS_UPDATE', resource: 'Issue', resourceId: issue._id, changes: { before: { status: fromStatus }, after: { status: toStatus, remarks } } });

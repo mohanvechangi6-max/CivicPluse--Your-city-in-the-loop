@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Clock3, FileCheck2, Search, ShieldAlert, SlidersHorizontal, Wrench } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useSocket } from '../contexts/SocketContext';
 import api, { getErrorMessage, unwrap } from '../lib/api';
 import { Button, EmptyState, LoadingState, Notice, PageHeading, SlaBadge, StatCard, StatusBadge } from '../components/ui';
 
@@ -15,6 +16,8 @@ const NEXT_STATUS = {
 
 export function OfficerQueuePage() {
   const { user } = useAuth();
+  const officerId = user?._id;
+  const { socket } = useSocket();
   const [now] = useState(() => Date.now());
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,11 +29,25 @@ export function OfficerQueuePage() {
   const [proof, setProof] = useState({});
 
   const load = useCallback(async () => {
-    try { setIssues(await api.get('/issues', { params: { assignedOfficerId: user?._id, limit: 100, sort: 'slaDueAt' } }).then(unwrap)); }
+    try { setIssues(await api.get('/issues', { params: { assignedOfficerId: officerId, limit: 100, sort: 'slaDueAt' } }).then(unwrap)); }
     catch (fetchError) { setError(getErrorMessage(fetchError)); }
     finally { setLoading(false); }
-  }, [user?._id]);
+  }, [officerId]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!socket) return undefined;
+    const refresh = (notification) => {
+      if (notification.entityType === 'Issue') load();
+    };
+    socket.on('notification', refresh);
+    socket.on('issue:assigned', load);
+    socket.on('connect', load);
+    return () => {
+      socket.off('notification', refresh);
+      socket.off('issue:assigned', load);
+      socket.off('connect', load);
+    };
+  }, [socket, load]);
 
   const stats = useMemo(() => ({ total: issues.filter((item) => !['Resolved', 'Rejected', 'Merged'].includes(item.status)).length, dueSoon: issues.filter((item) => item.slaDueAt && new Date(item.slaDueAt).getTime() - now < 24 * 3600000 && new Date(item.slaDueAt).getTime() > now && !['Resolved', 'Rejected', 'Merged'].includes(item.status)).length, overdue: issues.filter((item) => item.slaDueAt && new Date(item.slaDueAt).getTime() < now && !['Resolved', 'Rejected', 'Merged'].includes(item.status)).length, resolved: issues.filter((item) => item.status === 'Resolved').length }), [issues, now]);
   const visible = issues.filter((issue) => (statusFilter === 'All open' ? !['Resolved', 'Rejected', 'Merged'].includes(issue.status) : statusFilter === 'Resolved' ? issue.status === 'Resolved' : issue.slaDueAt && new Date(issue.slaDueAt).getTime() < now && !['Resolved', 'Rejected', 'Merged'].includes(issue.status)) && `${issue.title} ${issue.description} ${issue.wardId?.name || ''}`.toLowerCase().includes(search.toLowerCase()));

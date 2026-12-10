@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Camera, Check, ChevronRight, Clock3, FilePlus2, MapPin, Search, ShieldCheck, Sparkles, Upload, WalletCards } from 'lucide-react';
 import ChatPanel from '../components/ChatPanel';
 import { Button, EmptyState, LoadingState, Notice, PageHeading, SlaBadge, StatCard, StatusBadge } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
+import { useSocket } from '../contexts/SocketContext';
 import api, { getErrorMessage, unwrap } from '../lib/api';
 
 const dateLabel = (value) => value ? new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -16,11 +17,30 @@ function IssueCard({ issue }) {
 
 export function CitizenDashboard() {
   const { user } = useAuth();
+  const reporterId = user?._id;
+  const { socket } = useSocket();
   const [now] = useState(() => Date.now());
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  useEffect(() => { api.get('/issues', { params: { reporterId: user?._id, limit: 100, sort: '-createdAt' } }).then(unwrap).then(setIssues).catch((fetchError) => setError(getErrorMessage(fetchError))).finally(() => setLoading(false)); }, [user?._id]);
+  const loadIssues = useCallback(async () => {
+    try { setIssues(await api.get('/issues', { params: { reporterId, limit: 100, sort: '-createdAt' } }).then(unwrap)); setError(''); }
+    catch (fetchError) { setError(getErrorMessage(fetchError)); }
+    finally { setLoading(false); }
+  }, [reporterId]);
+  useEffect(() => { loadIssues(); }, [loadIssues]);
+  useEffect(() => {
+    if (!socket) return undefined;
+    const refresh = (notification) => {
+      if (notification.entityType === 'Issue') loadIssues();
+    };
+    socket.on('notification', refresh);
+    socket.on('connect', loadIssues);
+    return () => {
+      socket.off('notification', refresh);
+      socket.off('connect', loadIssues);
+    };
+  }, [socket, loadIssues]);
   const counts = useMemo(() => ({ open: issues.filter((item) => !['Resolved', 'Rejected', 'Merged'].includes(item.status)).length, resolved: issues.filter((item) => item.status === 'Resolved').length, overdue: issues.filter((item) => item.slaDueAt && new Date(item.slaDueAt).getTime() < now && !['Resolved', 'Rejected', 'Merged'].includes(item.status)).length }), [issues, now]);
   return <div className="workspace-page"><div className="welcome-banner"><div><span className="eyebrow eyebrow-light">YOUR COMMUNITY DESK</span><h1>Good morning, {user?.name?.split(' ')[0]}.</h1><p>Here’s the latest on the things you’ve brought to the city’s attention.</p><Link to="/citizen/report" className="button button-light">Report an issue <ArrowUpRight size={15} /></Link></div><div className="welcome-art"><div className="welcome-orbit" /><span className="welcome-pin"><MapPin size={26} /></span><span className="welcome-art-label">Your city, in motion</span></div></div>
     {error && <Notice>{error}</Notice>}<div className="stats-grid"><StatCard icon={FilePlus2} label="Your reports" value={loading ? '—' : issues.length} note="All reports submitted" /><StatCard icon={Clock3} label="In progress" value={loading ? '—' : counts.open} note="Being worked on" tone="blue" /><StatCard icon={Check} label="Resolved" value={loading ? '—' : counts.resolved} note="Closed successfully" tone="purple" /><StatCard icon={ShieldCheck} label="SLA overdue" value={loading ? '—' : counts.overdue} note={counts.overdue ? 'Updates may be delayed' : 'All within target'} tone={counts.overdue ? 'orange' : 'green'} /></div>
@@ -31,12 +51,31 @@ export function CitizenDashboard() {
 
 export function CitizenIssuesPage() {
   const { user } = useAuth();
+  const reporterId = user?._id;
+  const { socket } = useSocket();
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All reports');
   const [error, setError] = useState('');
-  useEffect(() => { api.get('/issues', { params: { reporterId: user?._id, limit: 100, sort: '-createdAt' } }).then(unwrap).then(setIssues).catch((fetchError) => setError(getErrorMessage(fetchError))).finally(() => setLoading(false)); }, [user?._id]);
+  const loadIssues = useCallback(async () => {
+    try { setIssues(await api.get('/issues', { params: { reporterId, limit: 100, sort: '-createdAt' } }).then(unwrap)); setError(''); }
+    catch (fetchError) { setError(getErrorMessage(fetchError)); }
+    finally { setLoading(false); }
+  }, [reporterId]);
+  useEffect(() => { loadIssues(); }, [loadIssues]);
+  useEffect(() => {
+    if (!socket) return undefined;
+    const refresh = (notification) => {
+      if (notification.entityType === 'Issue') loadIssues();
+    };
+    socket.on('notification', refresh);
+    socket.on('connect', loadIssues);
+    return () => {
+      socket.off('notification', refresh);
+      socket.off('connect', loadIssues);
+    };
+  }, [socket, loadIssues]);
   const filtered = issues.filter((issue) => (filter === 'All reports' || (filter === 'Open' ? !['Resolved', 'Rejected', 'Merged'].includes(issue.status) : issue.status === filter)) && `${issue.title} ${issue.description} ${issue.categoryId?.name || ''}`.toLowerCase().includes(search.toLowerCase()));
   return <div className="workspace-page"><PageHeading eyebrow="YOUR REPORTS" title="My issues" description="Keep up with every report you’ve sent to the city." action={<Link to="/citizen/report" className="button button-primary"><FilePlus2 size={16} /> New report</Link>} />{error && <Notice>{error}</Notice>}<div className="list-toolbar"><div className="search-box"><Search size={16} /><input placeholder="Search your reports" value={search} onChange={(event) => setSearch(event.target.value)} /></div><div className="filter-tabs">{['All reports', 'Open', 'Resolved'].map((item) => <button key={item} className={filter === item ? 'filter-active' : ''} onClick={() => setFilter(item)}>{item}{item === 'All reports' && <span>{issues.length}</span>}</button>)}</div></div>{loading ? <LoadingState /> : filtered.length ? <div className="issue-grid">{filtered.map((issue) => <IssueCard key={issue._id} issue={issue} />)}</div> : <EmptyState icon={Search} title="No reports found" description="Try a different search or report a new issue." action={<Link to="/citizen/report" className="button button-primary">Report an issue</Link>} />}</div>;
 }
@@ -75,6 +114,7 @@ export function ReportIssuePage() {
 export function IssueDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { socket } = useSocket();
   const [record, setRecord] = useState(null);
   const [sla, setSla] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -82,14 +122,44 @@ export function IssueDetailPage() {
   const [paying, setPaying] = useState(false);
   const [payMessage, setPayMessage] = useState('');
   const [escalating, setEscalating] = useState(false);
+  const fetchIssueRecord = useCallback(() => Promise.all([
+    api.get(`/issues/${id}`).then(unwrap),
+    api.get(`/issues/${id}/sla`).then(unwrap).catch(() => null),
+  ]), [id]);
   useEffect(() => {
     let active = true;
-    Promise.all([api.get(`/issues/${id}`).then(unwrap), api.get(`/issues/${id}/sla`).then(unwrap).catch(() => null)]).then(([issueResult, slaResult]) => {
+    fetchIssueRecord().then(([issueResult, slaResult]) => {
       if (!active) return;
       setRecord(issueResult); setSla(slaResult);
     }).catch((fetchError) => setError(getErrorMessage(fetchError))).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [id]);
+  }, [fetchIssueRecord]);
+  useEffect(() => {
+    if (!socket) return undefined;
+    let active = true;
+    const refresh = () => {
+      fetchIssueRecord().then(([issueResult, slaResult]) => {
+        if (!active) return;
+        setRecord(issueResult);
+        setSla(slaResult);
+        setError('');
+      }).catch((fetchError) => {
+        if (active) setError(getErrorMessage(fetchError));
+      });
+    };
+    const refreshNotification = (notification) => {
+      if (notification.entityType === 'Issue' && String(notification.entityId) === String(id)) refresh();
+    };
+    const eventName = user && user.role !== 'admin' ? 'notification' : 'analytics:updated';
+    const handler = eventName === 'notification' ? refreshNotification : refresh;
+    socket.on(eventName, handler);
+    socket.on('connect', refresh);
+    return () => {
+      active = false;
+      socket.off(eventName, handler);
+      socket.off('connect', refresh);
+    };
+  }, [socket, fetchIssueRecord, id, user]);
 
   const startPayment = async () => {
     setPaying(true); setPayMessage(''); setError('');

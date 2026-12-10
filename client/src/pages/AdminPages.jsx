@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Activity, ArrowRight, Check, Download, Edit3, FileClock, Filter, Plus, RefreshCw, Search, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { Button, EmptyState, LoadingState, Notice, PageHeading, StatCard, StatusBadge } from '../components/ui';
+import { useSocket } from '../contexts/SocketContext';
 import api, { getErrorMessage, unwrap } from '../lib/api';
 
 const dateTime = (value) => value ? new Date(value).toLocaleString() : '—';
 
 export function AdminDashboardPage() {
+  const { socket } = useSocket();
   const [stats, setStats] = useState(null);
   const [workload, setWorkload] = useState([]);
   const [issues, setIssues] = useState([]);
@@ -20,6 +22,15 @@ export function AdminDashboardPage() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!socket) return undefined;
+    socket.on('analytics:updated', load);
+    socket.on('connect', load);
+    return () => {
+      socket.off('analytics:updated', load);
+      socket.off('connect', load);
+    };
+  }, [socket, load]);
   const exportCsv = async () => {
     try { const response = await api.get('/admin/issues/export.csv', { responseType: 'blob' }); const url = URL.createObjectURL(response.data); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'civicpulse-issues.csv'; anchor.click(); URL.revokeObjectURL(url); }
     catch (downloadError) { setError(getErrorMessage(downloadError)); }

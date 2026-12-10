@@ -24,6 +24,8 @@ import { AuditLog } from '../models/AuditLog.js';
 import { ISSUE_STATUS, HTTP_STATUS, ROLES, NOTIFICATION_TYPE } from '../constants/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import { dispatchNotification } from './notification.service.js';
+import { invalidateAnalyticsCache } from './analytics.service.js';
+import { emitPublicAnalyticsUpdated } from '../sockets/index.js';
 import logger from '../config/logger.js';
 
 // Statuses from which an issue can be merged
@@ -111,6 +113,7 @@ export const mergeIssues = async (childIssueId, parentIssueId, remarks = '', off
   childIssue.status = ISSUE_STATUS.MERGED;
   childIssue.upvoteCount = 0;
   await childIssue.save();
+  invalidateAnalyticsCache();
 
   // ── 7. Write StatusHistory for the child ─────────────────────────────────
   await StatusHistory.create({
@@ -120,6 +123,7 @@ export const mergeIssues = async (childIssueId, parentIssueId, remarks = '', off
     changedBy: officer._id,
     remarks: remarks || `Merged into issue ${parentIssueId} by ${officer.name}`,
   });
+  emitPublicAnalyticsUpdated();
 
   if (officer.role === ROLES.ADMIN) {
     await AuditLog.create({ userId: officer._id, action: 'ADMIN_ISSUE_MERGE', resource: 'Issue', resourceId: childIssue._id, changes: { before: { status: previousChildStatus, parentIssueId: previousParentIssueId }, after: { status: ISSUE_STATUS.MERGED, parentIssueId: parentIssue._id } } });

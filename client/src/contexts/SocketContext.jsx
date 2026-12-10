@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import api, { getAccessToken, SOCKET_URL } from '../lib/api';
 import { useAuth } from './AuthContext';
@@ -6,51 +6,63 @@ import { useAuth } from './AuthContext';
 const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [socket, setSocket] = useState(null);
   const [connected, setConnected] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const seenNotificationIds = useRef(new Set());
 
   const refreshNotifications = useCallback(async () => {
     if (!user) return;
     try {
       const response = await api.get('/notifications', { params: { limit: 20 } });
-      setNotifications(response.data.data || []);
+      const items = response.data.data || [];
+      seenNotificationIds.current = new Set(items.map((item) => String(item._id)));
+      setNotifications(items);
       setUnreadCount(response.data.meta?.unreadCount || 0);
     } catch { /* notification history is an enhancement to the live connection */ }
   }, [user]);
 
   useEffect(() => {
+    if (authLoading) return undefined;
     if (!user) {
-      setSocket(null);
-      setConnected(false);
       setNotifications([]);
       setUnreadCount(0);
-      return undefined;
+      seenNotificationIds.current.clear();
     }
-    const client = io(SOCKET_URL, { auth: { token: getAccessToken() }, transports: ['websocket', 'polling'] });
-    setSocket(client);
-    client.on('connect', () => setConnected(true));
-    client.on('disconnect', () => setConnected(false));
-    client.on('notification', (notification) => {
-      setNotifications((items) => [notification, ...items.filter((item) => item._id !== notification._id)].slice(0, 20));
-      setUnreadCount((count) => count + 1);
+    const client = io(user ? SOCKET_URL : `${SOCKET_URL}/public`, {
+      auth: user ? { token: getAccessToken() } : { scope: 'public' },
+      transports: ['websocket', 'polling'],
     });
-    refreshNotifications();
+    setSocket(client);
+    client.on('connect', () => {
+      setConnected(true);
+      if (user) refreshNotifications();
+    });
+    client.on('disconnect', () => setConnected(false));
+    if (user) {
+      client.on('notification', (notification) => {
+        const notificationId = String(notification._id || '');
+        const alreadySeen = notificationId && seenNotificationIds.current.has(notificationId);
+        if (notificationId) seenNotificationIds.current.add(notificationId);
+        setNotifications((items) => [notification, ...items.filter((item) => item._id !== notification._id)].slice(0, 20));
+        if (!alreadySeen) setUnreadCount((count) => count + 1);
+      });
+    }
     const reconnectWithFreshToken = () => {
       if (client.connected) client.disconnect();
       client.auth = { token: getAccessToken() };
       client.connect();
     };
-    window.addEventListener('auth:token', reconnectWithFreshToken);
+    if (user) window.addEventListener('auth:token', reconnectWithFreshToken);
     return () => {
-      window.removeEventListener('auth:token', reconnectWithFreshToken);
+      if (user) window.removeEventListener('auth:token', reconnectWithFreshToken);
       client.disconnect();
       setSocket(null);
       setConnected(false);
     };
-  }, [user, refreshNotifications]);
+  }, [authLoading, user, refreshNotifications]);
 
   const markRead = useCallback(async (notificationId) => {
     try {

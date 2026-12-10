@@ -10,7 +10,7 @@ function PickOnMap({ onPick }) {
 }
 
 export default function MapPicker({ value, onChange, className = '' }) {
-  const center = value?.latitude && value?.longitude ? [value.latitude, value.longitude] : [17.385, 78.4867];
+  const center = value?.latitude && value?.longitude ? [value.latitude, value.longitude] : [12.978, 77.64];
   return <div className={`map-frame ${className}`}><MapContainer center={center} zoom={13} scrollWheelZoom className="map-view">
     <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
     <PickOnMap onPick={onChange} />

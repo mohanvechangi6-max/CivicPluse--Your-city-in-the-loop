@@ -193,6 +193,11 @@ const paths = {
     }),
   },
   '/analytics/leaderboard': { get: operation('Analytics', 'Get public ward leaderboard') },
+  '/analytics/activity': {
+    get: operation('Analytics', 'Get recent public issue status updates without reporter or exact-location details', {
+      parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 20, default: 12 } }],
+    }),
+  },
   '/analytics/wards/{wardId}/history': {
     get: operation('Analytics', 'Get monthly ward performance snapshots', {
       parameters: [{ name: 'wardId', in: 'path', required: true, schema: { type: 'string' } }],

@@ -11,6 +11,8 @@ import { resolveCoordinates } from '../utils/exif.util.js';
 import { resolveRoutingAndOfficer } from './routing.service.js';
 import { computeSlaDueAt } from './sla.service.js';
 import { quickDuplicateCheck } from './duplicate.service.js';
+import { invalidateAnalyticsCache } from './analytics.service.js';
+import { emitPublicAnalyticsUpdated, emitUserEvent } from '../sockets/index.js';
 import logger from '../config/logger.js';
 
 
@@ -129,6 +131,8 @@ export const createIssue = async (data, files = [], user) => {
     remarks: 'Civic issue initially reported by citizen',
     evidencePhotos: uploadedPhotos,
   });
+  invalidateAnalyticsCache();
+  emitPublicAnalyticsUpdated();
 
   if (user.role === ROLES.ADMIN) {
     await AuditLog.create({ userId: user._id, action: 'ADMIN_ISSUE_CREATE', resource: 'Issue', resourceId: issue._id, changes: { before: null, after: { title: issue.title, status: issue.status } } });
@@ -140,6 +144,10 @@ export const createIssue = async (data, files = [], user) => {
     .populate('departmentId', 'name code')
     .populate('reporterId', 'name email phone avatar')
     .populate('assignedOfficerId', 'name email phone');
+
+  if (assignedOfficerId) {
+    emitUserEvent(assignedOfficerId, 'issue:assigned', { issueId: issue._id.toString() });
+  }
 
   return {
     issue: populatedIssue,
@@ -352,10 +360,12 @@ export const updateIssue = async (id, updateData, user) => {
   });
 
   await issue.save();
+  invalidateAnalyticsCache();
 
   if (user.role === ROLES.ADMIN) {
     await AuditLog.create({ userId: user._id, action: 'ADMIN_ISSUE_UPDATE', resource: 'Issue', resourceId: issue._id, changes: { before: null, after: { updatedFields: Object.keys(updateData) } } });
   }
+  emitPublicAnalyticsUpdated();
 
   return Issue.findById(issue._id)
     .populate('categoryId', 'name code icon')
@@ -396,6 +406,8 @@ export const withdrawIssue = async (id, user, remarks = 'Withdrawn by reporting 
     changedBy: user._id,
     remarks,
   });
+  invalidateAnalyticsCache();
+  emitPublicAnalyticsUpdated();
 
   if (user.role === ROLES.ADMIN) {
     await AuditLog.create({ userId: user._id, action: 'ADMIN_ISSUE_WITHDRAW', resource: 'Issue', resourceId: issue._id, changes: { before: { status: previousStatus }, after: { status: issue.status } } });

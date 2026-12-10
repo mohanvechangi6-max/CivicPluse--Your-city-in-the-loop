@@ -11,6 +11,8 @@ import { EscalationRule } from '../models/EscalationRule.js';
 import { ISSUE_STATUS, ROLES, HTTP_STATUS } from '../constants/index.js';
 import { ApiError } from '../utils/ApiError.js';
 import authService from './auth.service.js';
+import { invalidateAnalyticsCache } from './analytics.service.js';
+import { emitPublicAnalyticsUpdated } from '../sockets/index.js';
 
 const resources = { categories: Category, wards: Ward, departments: Department, 'sla-policies': SLAPolicy, 'escalation-rules': EscalationRule };
 const resourceFields = {
@@ -233,6 +235,8 @@ export const softDeleteIssue = async (id, actor, metadata) => {
   const before = { status: issue.status, deletedAt: issue.deletedAt };
   issue.deletedAt = new Date();
   await issue.save();
+  invalidateAnalyticsCache();
+  emitPublicAnalyticsUpdated();
   await audit(actor, 'ADMIN_ISSUE_SOFT_DELETE', 'Issue', id, before, { deletedAt: issue.deletedAt }, metadata);
   return { issueId: issue._id, deletedAt: issue.deletedAt };
 };

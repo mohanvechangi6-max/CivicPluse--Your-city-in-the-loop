@@ -13,9 +13,14 @@ export const getLeaderboard = asyncHandler(async (req, res) => {
   return new ApiResponse(HTTP_STATUS.OK, result.leaderboard, 'Ward leaderboard retrieved.', { scoreBands: result.scoreBands }).send(res);
 });
 
+export const getLiveActivity = asyncHandler(async (req, res) => {
+  const result = await analyticsService.getLiveActivity(req.query);
+  return new ApiResponse(HTTP_STATUS.OK, result, 'Recent public issue activity retrieved.').send(res);
+});
+
 export const getWardHistory = asyncHandler(async (req, res) => {
   const result = await analyticsService.getWardPerformanceHistory(req.params.wardId, req.query);
   return new ApiResponse(HTTP_STATUS.OK, result, 'Ward performance history retrieved.').send(res);
 });
 
-export default { getHeatmap, getLeaderboard, getWardHistory };
+export default { getHeatmap, getLeaderboard, getLiveActivity, getWardHistory };
